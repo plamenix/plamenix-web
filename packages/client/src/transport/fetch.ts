@@ -17,21 +17,57 @@ import { TransportError } from '@plamenix/ui';
  * On a network failure (DNS, offline, CORS), the rejection carries the
  * underlying exception as `cause`.
  */
+/** `sessionStorage` key the token is kept under for this tab. */
+const TOKEN_STORAGE_KEY = 'plamenix.apiToken';
+
 /**
- * The API token the server injected into this document.
- *
- * Read once. A missing or unreplaced placeholder yields `null`, and
- * requests go out unauthenticated so the failure is a clear 401 rather
- * than a header containing the literal placeholder.
+ * Takes the token from the URL fragment (`/#token=...`), then removes it
+ * from the address bar so it does not stay in history or get shared by
+ * copying the URL. Fragments are never sent to the server.
  */
-function apiToken(): string | null {
-  const meta = document.querySelector('meta[name="plamenix-api-token"]');
-  const value = meta?.getAttribute('content') ?? '';
-  if (value === '' || value.startsWith('__')) return null;
+function tokenFromFragment(): string | null {
+  const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+  const value = new URLSearchParams(hash).get('token');
+  if (value === null || value === '') return null;
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
   return value;
 }
 
+/**
+ * The API token for this tab.
+ *
+ * Order: a value the server placed in the document (used by builds that
+ * still inject one), then the URL fragment the server printed at boot,
+ * then the value kept in `sessionStorage` from an earlier load. A
+ * missing or placeholder value yields `null`, and requests go out
+ * unauthenticated so the failure is a clear 401 rather than a header
+ * containing the literal placeholder.
+ */
+function apiToken(): string | null {
+  const meta = document.querySelector('meta[name="plamenix-api-token"]');
+  const injected = meta?.getAttribute('content') ?? '';
+  if (injected !== '' && !injected.startsWith('__')) return injected;
+
+  const fromFragment = tokenFromFragment();
+  try {
+    if (fromFragment !== null) {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, fromFragment);
+      return fromFragment;
+    }
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Storage can be disabled. The fragment value still works for this
+    // load, it just does not survive a reload.
+    return fromFragment;
+  }
+}
+
 const API_TOKEN = apiToken();
+
+/** Whether this tab has a token. The app shows a sign-in notice when not. */
+export function hasApiToken(): boolean {
+  return API_TOKEN !== null;
+}
 
 /**
  * Headers every API request must carry.

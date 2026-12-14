@@ -16,19 +16,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import * as native from '@plamenix/native';
 import { buildApp, type App } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
+import { FBCLIENT, removeTempDir } from './helpers/authed.js';
 
 const TOKEN = 'audit-test-token-0123456789abc';
 const HOST = { host: 'localhost:3000' };
 
-/** The full Firebird install both editions ship. */
-const FBCLIENT = resolve(
-  import.meta.dirname,
-  '../../../../plamenix-desktop/resources/fbclient/v50/Resources/lib/libfbclient.dylib',
-);
 
 /** Waits for the fire-and-forget writes to land. */
 async function settle(): Promise<void> {
@@ -62,7 +58,7 @@ describe.skipIf(!existsSync(FBCLIENT))('audit log', () => {
 
   afterAll(async () => {
     await app.close();
-    rmSync(workDir, { recursive: true, force: true });
+    removeTempDir(workDir);
   });
 
   it('records a rebinding attempt, with the domain that tried it', async () => {

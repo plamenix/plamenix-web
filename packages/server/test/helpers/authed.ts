@@ -10,17 +10,23 @@
  * path. `test/security.test.ts` does that deliberately, with a raw app.
  */
 
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildApp, type App } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 
-/** The full Firebird install both editions ship. */
-export const FBCLIENT = resolve(
-  import.meta.dirname,
-  '../../../../../plamenix-desktop/resources/fbclient/v50/Resources/lib/libfbclient.dylib',
-);
+/**
+ * The Firebird client library the suite loads. `FBCLIENT_PATH` wins when
+ * set, so a machine with its Firebird install elsewhere can point the
+ * suite at it. The default is the copy the desktop edition ships.
+ */
+export const FBCLIENT =
+  process.env.FBCLIENT_PATH ||
+  resolve(
+    import.meta.dirname,
+    '../../../../../plamenix-desktop/resources/fbclient/v50/Resources/lib/libfbclient.dylib',
+  );
 
 /** Is the metadata database reachable in this checkout? */
 export const HAS_FIREBIRD = existsSync(FBCLIENT);
@@ -76,4 +82,18 @@ export async function buildAuthedApp(overrides: NodeJS.ProcessEnv = {}): Promise
     });
 
   return app;
+}
+
+/**
+ * Removes a temp directory, tolerating a file the Firebird engine still
+ * holds open. On Windows the embedded metadata database keeps its file
+ * locked for the life of the process, so the delete fails with EBUSY.
+ * The directory is under the OS temp root, so leaving it behind is safe.
+ */
+export function removeTempDir(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EBUSY') throw err;
+  }
 }

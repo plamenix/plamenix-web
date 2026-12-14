@@ -13,15 +13,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import * as native from '@plamenix/native';
 import { PluginGrantStore } from '../../src/plugins/grants.js';
-
-/** The full Firebird install both editions ship. */
-const FBCLIENT = resolve(
-  import.meta.dirname,
-  '../../../../../plamenix-desktop/resources/fbclient/v50/Resources/lib/libfbclient.dylib',
-);
+import { FBCLIENT, removeTempDir } from '../helpers/authed.js';
 
 describe.skipIf(!existsSync(FBCLIENT))('PluginGrantStore', () => {
   let workDir: string;
@@ -46,7 +41,7 @@ describe.skipIf(!existsSync(FBCLIENT))('PluginGrantStore', () => {
   });
 
   afterAll(() => {
-    rmSync(workDir, { recursive: true, force: true });
+    removeTempDir(workDir);
   });
 
   it('reads empty for a plugin that was never granted anything', async () => {

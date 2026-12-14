@@ -64,6 +64,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('authHeaders', () => {
@@ -74,9 +76,9 @@ describe('authHeaders', () => {
   });
 
   it('sends nothing when the placeholder was never replaced', async () => {
-    // The index.html ships `__PLAMENIX_API_TOKEN__` and the server
-    // substitutes it. Sending the placeholder verbatim would produce a
-    // 401 that looks like a bad token rather than an unserved page.
+    // The index.html ships `__PLAMENIX_API_TOKEN__` and the server no
+    // longer substitutes it. Sending the placeholder verbatim would
+    // produce a 401 that looks like a bad token rather than a missing one.
     setTokenMeta('__PLAMENIX_API_TOKEN__');
     const { authHeaders } = await freshModule();
     expect(authHeaders()).toEqual({});
@@ -89,6 +91,28 @@ describe('authHeaders', () => {
     setTokenMeta('');
     const empty = await freshModule();
     expect(empty.authHeaders()).toEqual({});
+  });
+
+  it('takes the token from the URL fragment and removes it from the address bar', async () => {
+    window.history.replaceState(null, '', '/#token=frag-token');
+    const { authHeaders } = await freshModule();
+    expect(authHeaders()).toEqual({ Authorization: 'Bearer frag-token' });
+    expect(window.location.hash).toBe('');
+    expect(sessionStorage.getItem('plamenix.apiToken')).toBe('frag-token');
+  });
+
+  it('keeps the token for the tab across a reload without the fragment', async () => {
+    sessionStorage.setItem('plamenix.apiToken', 'kept-token');
+    window.history.replaceState(null, '', '/');
+    const { authHeaders, hasApiToken } = await freshModule();
+    expect(authHeaders()).toEqual({ Authorization: 'Bearer kept-token' });
+    expect(hasApiToken()).toBe(true);
+  });
+
+  it('reports no token when neither the fragment nor storage has one', async () => {
+    window.history.replaceState(null, '', '/');
+    const { hasApiToken } = await freshModule();
+    expect(hasApiToken()).toBe(false);
   });
 });
 

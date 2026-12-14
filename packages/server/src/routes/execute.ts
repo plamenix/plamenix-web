@@ -3,6 +3,8 @@ import { z } from 'zod';
 import * as fbclient from '@plamenix/native';
 import { sessionStore } from '../sessions/store.js';
 import type { HistoryStore } from '../history/store.js';
+import type { Env } from '../env.js';
+import { connectBody, connectionConfigFrom } from './connect.js';
 
 const executeBody = z.object({
   sessionId: z.string().uuid(),
@@ -18,7 +20,7 @@ const executeBody = z.object({
   historyLimit: z.number().int().positive().nullable().optional(),
 });
 
-export function executeRoute(history: HistoryStore) {
+export function executeRoute(history: HistoryStore, env: Env) {
   return async function (app: FastifyInstance): Promise<void> {
     app.post('/api/execute', async (request, reply) => {
       const parsed = executeBody.safeParse(request.body);
@@ -87,9 +89,16 @@ export function executeRoute(history: HistoryStore) {
       }
     });
 
+  // Same body and same config rules as `/api/connect`. This route used
+  // to pass the raw request body to the driver, which let a client name
+  // an `fbclientPath` the connect route had already refused to honour.
   app.post('/api/test-connection', async (request, reply) => {
+    const parsed = connectBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
+    }
     try {
-      const result = await fbclient.testConnection(request.body as fbclient.ConnectionConfig);
+      const result = await fbclient.testConnection(connectionConfigFrom(parsed.data, env));
       return result;
     } catch (err) {
       app.log.warn({ err }, 'test-connection failed');
