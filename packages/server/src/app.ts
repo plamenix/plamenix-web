@@ -18,7 +18,7 @@ import { PluginGrantStore } from './plugins/grants.js';
 import type { Env } from './env.js';
 import * as fbclient from '@plamenix/native';
 import { installSecurityGate } from './security/gate.js';
-import { resolveTokens } from './security/token.js';
+import { resolveTokens, type ResolvedTokens } from './security/token.js';
 import { RateLimiter } from './security/rate-limit.js';
 import { reapIdleSessions, sessionStore } from './sessions/store.js';
 import websocket from '@fastify/websocket';
@@ -29,7 +29,10 @@ import { EventChannel, eventChannelRoute } from './events/channel.js';
 // Http2SecureServer / RawServerDefault mismatch under `exactOptionalPropertyTypes`.
 export type App = Awaited<ReturnType<typeof buildApp>>;
 
-export async function buildApp(env: Env) {
+export async function buildApp(
+  env: Env,
+  resolvedTokens: ResolvedTokens = resolveTokens(env.AUTH_TOKENS, env.AUTH_TOKEN),
+) {
   const logger:
     | {
         level: typeof env.LOG_LEVEL;
@@ -48,7 +51,7 @@ export async function buildApp(env: Env) {
   // Before any route. Host allowlist closes DNS rebinding, which
   // loopback binding does not; the bearer token closes other processes
   // on the same machine, which loopback also does not.
-  const auth = resolveTokens(env.AUTH_TOKENS, env.AUTH_TOKEN);
+  const auth = resolvedTokens;
   const limiter = new RateLimiter({
     max: env.RATE_LIMIT_MAX,
     windowMs: env.RATE_LIMIT_WINDOW_MS,
@@ -145,13 +148,14 @@ export async function buildApp(env: Env) {
 
   await app.register(pingRoute);
   await app.register(connectRoute(env));
-  await app.register(executeRoute(historyStore));
+  await app.register(executeRoute(historyStore, env));
   await app.register(exportRoute(env));
   await app.register(transactionRoute);
   await app.register(profilesRoute(profileStore, env));
   await app.register(historyRoute(historyStore));
   await app.register(
     pluginsRoute({
+      pluginsDir: env.PLUGINS_PATH,
       grantStore: pluginGrantStore,
       pluginDataRoot: env.PLUGIN_DATA_ROOT,
     }),
@@ -187,9 +191,7 @@ export async function buildApp(env: Env) {
 
   // Last, so its catch-all not-found handler does not shadow the API.
   if (env.CLIENT_DIST !== undefined && env.CLIENT_DIST !== '') {
-    await app.register(
-      spaRoute({ clientDist: env.CLIENT_DIST, token: auth.tokens[0]?.value ?? '' }),
-    );
+    await app.register(spaRoute({ clientDist: env.CLIENT_DIST }));
   }
 
   await bootstrapPlugins({

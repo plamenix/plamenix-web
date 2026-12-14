@@ -1,28 +1,17 @@
 /**
- * Serves the built SPA, and hands it the API token.
+ * Serves the built SPA. It never serves the API token.
  *
- * Until this existed the server served no static assets at all, so the
- * web edition's client was reachable neither same-origin (nothing
- * served it) nor cross-origin (production CORS is off). The edition did
- * not work as a product; the review recorded it as a missing deployment
- * path.
+ * Until this was changed, the index handler injected the API token into
+ * the HTML. The security gate does not check tokens on paths outside
+ * `/api/`, so any local process that sent a loopback `Host` header could
+ * fetch `/` and read the token, which made the token useless against
+ * other processes on the same machine.
  *
- * ## Why the token goes into the HTML
- *
- * The SPA needs a credential and the person running the server should
- * not have to paste one. The options were a cookie or the document.
- *
- * A cookie is attached by the browser automatically, which is exactly
- * what makes CSRF possible — every request from any page would carry
- * it. Injecting the token into the served HTML means the SPA sends it
- * in an `Authorization` header, and browsers never add those on their
- * own. CSRF stops being something to defend against and becomes
- * something that cannot happen.
- *
- * This is only safe because the security gate runs first. A page that
- * reached this HTML through DNS rebinding could read the token straight
- * out of it — the Host allowlist is what stops that request arriving,
- * and this route depends on it.
+ * The token now reaches the SPA through the URL fragment. The server
+ * prints a login URL at boot (see `main.ts`), the client reads
+ * `#token=...` once, stores it in `sessionStorage`, and strips it from
+ * the address bar. Fragments are never sent to the server, so the token
+ * stays out of access logs, `Referer` headers and the served document.
  */
 
 import { promises as fs } from 'node:fs';
@@ -30,19 +19,13 @@ import * as path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 
-/** Placeholder the built `index.html` carries for the token. */
-const TOKEN_PLACEHOLDER = '__PLAMENIX_API_TOKEN__';
-
 export interface SpaRouteOptions {
   /** Directory holding the built client. */
   clientDist: string;
-  /** Token to hand the SPA. */
-  token: string;
 }
 
 /**
- * Registers static asset serving plus an index handler that injects the
- * token.
+ * Registers static asset serving plus an index handler.
  *
  * Assets are served from `/assets` and friends; anything else that is
  * not an API path falls through to `index.html` so client-side routing
@@ -55,8 +38,8 @@ export function spaRoute(options: SpaRouteOptions) {
 
     await app.register(fastifyStatic, {
       root,
-      // The index is served by the handler below so the token can be
-      // injected; serving it here too would hand out the placeholder.
+      // The index is served by the handler below so it is never cached
+      // as a static file with a long lifetime.
       index: false,
       wildcard: false,
       // Hashed asset filenames are safe to cache hard; index.html is
@@ -65,10 +48,7 @@ export function spaRoute(options: SpaRouteOptions) {
       immutable: true,
     });
 
-    const serveIndex = async (): Promise<string> => {
-      const html = await fs.readFile(indexPath, 'utf8');
-      return html.split(TOKEN_PLACEHOLDER).join(options.token);
-    };
+    const serveIndex = async (): Promise<string> => fs.readFile(indexPath, 'utf8');
 
     app.get('/', async (_request, reply) => {
       reply.type('text/html; charset=utf-8').header('cache-control', 'no-store');

@@ -59,7 +59,8 @@ describe('plugin storage helpers', () => {
   });
 
   describe('ensurePluginDataDir', () => {
-    it('creates the directory with mode 0o700', async () => {
+    // POSIX permission bits do not exist on Windows; stat reports 0o666 there.
+    it.skipIf(process.platform === 'win32')('creates the directory with mode 0o700', async () => {
       const dir = await ensurePluginDataDir(workDir, 'dev.plamenix.hello');
       const stat = statSync(dir);
       expect(stat.isDirectory()).toBe(true);

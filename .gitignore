@@ -32,3 +32,11 @@ packages/server/plugin-grants.sqlite-wal
 # napi build output. Platform-specific, ~60 MB, and rebuilt by
 # `pnpm build` in packages/native.
 *.node
+
+# Runtime history database (per-machine state, never committed).
+packages/server/history.sqlite
+packages/server/history.sqlite-shm
+packages/server/history.sqlite-wal
+
+# Per-plugin storage created by the server test suite.
+packages/server/plugin-data/

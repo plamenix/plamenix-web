@@ -8,6 +8,9 @@ import { sessionStore } from '../sessions/store.js';
 import { assertSafePluginId } from '../plugins/storage.js';
 
 export interface PluginsRouteOptions {
+  /** The directory operator-installed plugin bundles live in. A load
+   *  request may only name a bundle inside it. */
+  pluginsDir: string;
   grantStore: PluginGrantStore;
   /** I7.9 — root for plugin storage dirs. Each plugin's data lives at
    *  `<pluginDataRoot>/<plugin_id>/`. Used by the uninstall route to
@@ -100,8 +103,29 @@ const INSTALL_REQUEST_BODY_LIMIT = Math.ceil(PLX_MAX_BYTES * 1.4);
  * All endpoints are POSTs (mutating) except `GET /api/plugins` which
  * is the cacheable list view.
  */
+/** Resolves symlinks, or `null` when the path does not exist. */
+async function realpathOrNull(p: string): Promise<string | null> {
+  try {
+    return await fs.realpath(p);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `bundlePath` resolves to a directory strictly inside
+ * `pluginsDir`. Both sides are canonicalised, so a symlink or `..` inside
+ * the plugins directory cannot point the loader outside it.
+ */
+async function isInsidePluginsDir(bundlePath: string, pluginsDir: string): Promise<boolean> {
+  const root = await realpathOrNull(path.resolve(pluginsDir));
+  const target = await realpathOrNull(path.resolve(bundlePath));
+  if (root === null || target === null) return false;
+  return target.startsWith(`${root}${path.sep}`);
+}
+
 export function pluginsRoute(options: PluginsRouteOptions) {
-  const { grantStore, pluginDataRoot } = options;
+  const { grantStore, pluginDataRoot, pluginsDir } = options;
   return async function register(app: FastifyInstance): Promise<void> {
     app.get('/api/plugins', async () => {
       const active = await pluginHost.listActive();
@@ -153,6 +177,11 @@ export function pluginsRoute(options: PluginsRouteOptions) {
       const parsed = loadBody.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
+      }
+      // Without this, any directory the server process can read could be
+      // loaded as a plugin, by any client holding a token.
+      if (!(await isInsidePluginsDir(parsed.data.bundlePath, pluginsDir))) {
+        return reply.code(400).send({ error: 'bundle_outside_plugins_dir' });
       }
       try {
         const staged = await pluginHost.loadPlugin(parsed.data.bundlePath);

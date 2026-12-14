@@ -14,13 +14,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buildAuthedApp } from '../helpers/authed.js';
 import { type App } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 
 const HELLO_BUNDLE_SRC =
-  '/Users/zlatan/Projects/personal/firebird/plamenix-desktop/resources/plugins/hello';
+  resolve(import.meta.dirname, '../../../../../plamenix-desktop/resources/plugins/hello');
 
 describe('POST /api/plugins/:id/uninstall (I7.9)', () => {
   let workDir: string;

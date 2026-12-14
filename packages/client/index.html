@@ -11,13 +11,13 @@
   </head>
   <body class="antialiased">
     <!--
-      The server replaces this placeholder with the API token when it
-      serves this file. It travels in an Authorization header rather
-      than a cookie, so the browser never attaches it on its own and
-      CSRF is not something the client has to defend against.
+      Left as a placeholder on purpose. The server no longer writes the
+      API token into this document. The token arrives in the URL fragment
+      (`#token=...`) that the server prints at boot, and the client reads
+      it from there (see transport/fetch.ts). A value here, if ever
+      present, still takes precedence.
 
-      In `vite dev` nothing rewrites it and the value stays literal; the
-      dev proxy talks to a server started with the same token.
+      In `vite dev` the proxy in vite.config.ts is what reaches the server.
     -->
     <meta name="plamenix-api-token" content="__PLAMENIX_API_TOKEN__" />
     <div id="root"></div>
